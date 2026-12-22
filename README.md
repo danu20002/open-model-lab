@@ -153,3 +153,44 @@ The benchmark saves its own fresh checkpoint, not an overwrite of your previous
 model. A short benchmark measures performance and feasibility, not model quality.
 The initial CPU test checks parameter count and causality; it does not claim GPU
 throughput or memory has been measured.
+
+## Independent checkpoint backup (optional private HF sync)
+
+The separate checkpoint_sync.py process will never start, pause or modify training.
+It snapshots the atomic latest.pt, verifies the local checkpoint with
+weights_only=True and checks the matching dataset fingerprint and manifest.
+Run a local backup first (from the project folder, using your existing torch Python):
+
+    python checkpoint_sync.py --once
+
+To include matching train/val bytes in the ZIP, add --include-data. The default
+ZIP contains model/optimizer state and checkpoint metadata only. Raw sources,
+other files, tokens and credentials are never included. Private upload refuses
+a dataset whose source entries do not match the reviewed public-source manifest.
+
+For optional cloud backup, install Hugging Face Hub into a separate dependency
+directory, NOT the live trainer environment. Example PowerShell (use the Python
+that already has PyTorch):
+
+    python -m pip install --target .lab/hf-packages huggingface_hub
+    $env:PYTHONPATH = (Resolve-Path .lab/hf-packages).Path
+    python -c "from huggingface_hub import login; login(add_to_git_credential=False)"
+    python checkpoint_sync.py --repo YOUR_ACCOUNT/YOUR_PRIVATE_REPO --include-data
+
+Create/select a private model repo in Hugging Face first, and authenticate using a
+fine-grained token with write access only to that repo. Enter it at the official
+login prompt, not in chat/source/CLI arguments, or set HF_TOKEN securely through
+your secret manager. Existing trainer remains unchanged; start sync separately.
+Official docs: https://huggingface.co/docs/huggingface_hub/quick-start#authentication
+and https://huggingface.co/docs/huggingface_hub/package_reference/hf_api.
+
+HF model_info must confirm a private repo and exact identity at each upload.
+Do not change visibility or grant collaborators access while syncing.
+Polls every 15 minutes, takes/uploads at most one version per 30 minutes, and
+keeps success/attempt history across restarts. One network attempt per period,
+10-minute process cap; failed auth/network leaves local ZIP usable.
+Local/remote maximum 12 versions, 128 MiB per ZIP, 2 GiB total. No auto deletion:
+once quota is reached, review copies before manually archiving them elsewhere.
+Only one sync process; verify old process stopped before removing stale sync.lock.
+The queue is not an unlimited archive; model training can continue even if backup
+stops at quota. Do not share checkpoint ZIPs unless licensing and privacy reviewed.
