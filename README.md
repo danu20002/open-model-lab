@@ -194,3 +194,54 @@ once quota is reached, review copies before manually archiving them elsewhere.
 Only one sync process; verify old process stopped before removing stale sync.lock.
 The queue is not an unlimited archive; model training can continue even if backup
 stops at quota. Do not share checkpoint ZIPs unless licensing and privacy reviewed.
+
+## Independent model quality gate (local-only)
+
+Use a separate process, with the same PyTorch Python as the trainer. This command
+does not touch the training checkpoint, backup worker, data or training RNG:
+
+    python model_quality.py --once
+
+For periodic evaluations use `python model_quality.py`. It polls at least every
+15 minutes, runs at most one evaluation per poll, and requires a locally generated
+portable ZIP from checkpoint_sync.py --include-data. It deliberately does not
+load arbitrary external weights. It verifies the exact archive member list,
+checkpoint SHA-256, matching local train/validation data and model metadata, then
+loads weights_only and evaluates sixteen fixed held-out windows (one CPU thread,
+batch one). Architectures above the 5M benchmark preset limits are rejected.
+Metrics: validation cross entropy, byte-token perplexity, top-1 token accuracy.
+This is a small reproducible validation sample, not a comprehensive benchmark.
+
+Look under .lab/quality/<evaluation-group>/latest.json and best.json. A group
+matches dataset fingerprint, exact architecture, evaluation protocol and Torch
+version; metrics from different groups must not be compared directly. Older
+or equal steps never replace latest; any evaluated checkpoint in that same group
+may update best when its held-out loss improves
+by more than 0.001. Nothing changes the live model or automatically deploys it.
+No HF upload, no external network, no public model release. One local worker
+at a time; verify the old process is stopped before clearing stale quality.lock.
+
+Training-quality limits: repeating the same corpus can lower training loss while
+causing overfitting; it is not new knowledge or a guarantee of useful answers.
+Do not compare validation loss across different datasets or evaluation groups.
+The latest pointer only identifies the newest evaluated checkpoint in its group;
+the best pointer is a validation-loss observation, not a production release,
+automatic model promotion, or approval to deploy. Recover by selecting a
+verified portable checkpoint and its matching dataset; keep prior trusted
+versions until recovery has been tested.
+
+### Optional private quality pointer sync (separate process)
+
+After a verified private checkpoint upload exists, use the same dedicated HF
+dependency path and authenticated Python as the backup worker:
+
+    python publish_quality.py --repo YOUR_ACCOUNT/YOUR_PRIVATE_REPO --once
+
+Omit --once for the independent 15-minute publisher. This uploads ONLY the
+small JSON pointer records, never model weights, credentials or data. It checks
+the exact existing private repo and remote archive LFS SHA-256 before creating
+any pointer, reads existing pointers from the verified parent commit, preserves
+newer latest/better best, and conditionally commits changes together. Missing
+or unverified archives are skipped; conflicts retry on the next poll. It never
+changes the trainer, local evaluator, model visibility or stored weights.
+No public model release. The publisher is tested against a mocked API.
