@@ -1,0 +1,34 @@
+{
+  "gsm8k": {
+    "revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+    "license": "MIT",
+    "attribution": "OpenAI, Training Verifiers to Solve Math Word Problems (2021)",
+    "source": "https://github.com/openai/grade-school-math",
+    "license_url": "https://github.com/openai/grade-school-math/blob/3101c7d5072418e28b9008a6636bde82a006892c/LICENSE",
+    "files": {
+      "train": "https://raw.githubusercontent.com/openai/grade-school-math/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data/train.jsonl",
+      "test": "https://raw.githubusercontent.com/openai/grade-school-math/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data/test.jsonl"
+    }
+  },
+  "mbpp": {
+    "revision": "b58316bfe718ba898b4a6f332624186b17140061",
+    "license": "CC-BY-4.0",
+    "attribution": "Google Research, Austin et al., Program Synthesis with Large Language Models (2021)",
+    "source": "https://github.com/google-research/google-research/tree/b58316bfe718ba898b4a6f332624186b17140061/mbpp",
+    "license_url": "https://github.com/google-research/google-research/blob/b58316bfe718ba898b4a6f332624186b17140061/README.md",
+    "files": {
+      "official": "https://raw.githubusercontent.com/google-research/google-research/b58316bfe718ba898b4a6f332624186b17140061/mbpp/mbpp.jsonl"
+    }
+  },
+  "dolly": {
+    "revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+    "license": "CC-BY-SA-3.0",
+    "attribution": "Databricks, databricks-dolly-15k",
+    "source": "https://huggingface.co/datasets/databricks/databricks-dolly-15k",
+    "license_url": "https://huggingface.co/datasets/databricks/databricks-dolly-15k/blob/bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a/README.md",
+    "license_review_required": true,
+    "files": {
+      "all": "https://huggingface.co/datasets/databricks/databricks-dolly-15k/resolve/bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a/databricks-dolly-15k.jsonl"
+    }
+  }
+}

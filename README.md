@@ -245,3 +245,110 @@ newer latest/better best, and conditionally commits changes together. Missing
 or unverified archives are skipped; conflicts retry on the next poll. It never
 changes the trainer, local evaluator, model visibility or stored weights.
 No public model release. The publisher is tested against a mocked API.
+
+## Automatic candidate corpus staging (opt-in, isolated)
+
+Project Gutenberg forbids ordinary automated browsing/downloads on the main
+site: https://www.gutenberg.org/policy/robot_access.html and
+https://www.gutenberg.org/policy/terms_of_use.html. This separate curator uses
+only the officially listed HTTPS mirror https://gutenberg.pglaf.org/
+(see https://www.gutenberg.org/MIRRORS.ALL), with default system proxy settings, strict TLS, no redirects, at least a
+three-second delay per request, no retries except one alternative plain-text
+filename on HTTP 404, and stop on other HTTP failures/throttling. No broad
+crawling, account access, private content or third-party sources.
+
+Prepare curated_sources.json with genuinely reviewed English public-domain
+catalog records (id, title, author, death_year, language=en, license=public-domain,
+reviewed=true, canonical source_url=https://www.gutenberg.org/ebooks/ID;
+optional shared work_group). The collector requires authors deceased by 1927
+as a conservative filter; it is not a worldwide copyright ruling. Verify
+edition, translator and other contributors' rights, applicable country law and
+licensing before adopting data or distributing weights. Gutenberg texts are
+not automatically public domain everywhere. The mirror catalog record remains
+a provenance reference, not proof of local rights.
+
+    python curate_data.py --max-downloads 6
+
+Maximum 20 new books per invocation, at most two mirror requests each, 8 MiB
+per file, missing books receive a 24-hour cooldown, 512 MiB cache cap, 96 MiB snapshot, 8 immutable snapshots. No automatic
+deletion. Existing cached books are hash-validated, and --offline builds a
+candidate without downloading. Fresh downloads are strict UTF-8 validated with
+Gutenberg markers; boilerplate removed; normalized exact duplicate documents
+excluded. Near-duplicates and shared passages across different independent
+works are not exhaustively detected. Whole books grouped by author and optional
+related-work group are assigned to train/holdout; no book split across them.
+The approximately 10% holdout is by group count, not necessarily by token count.
+Do not compare loss with the old corpus or across changed snapshot IDs.
+
+Candidate manifest, train.bin, and val.bin live only in
+data/candidates/snapshots/<dataset-id>/; latest.json summarizes the candidate.
+They use compatible byte fingerprints but the current trainer and private
+upload policy MUST NOT be switched automatically: first review the candidate
+license/inventory, split and data bytes, explicitly register a new training
+snapshot and compatible manifest/approval policy. Old model training continues
+unchanged. The candidate pipeline itself has deterministic synthetic tests;
+network collection is a separate, explicitly invoked task.
+
+The included nineteen-record curated_sources.json excludes all six current training
+books, and its historical science, economics and politics are not contemporary
+verified facts. Re-run the bounded collector to continue from cached records.
+
+For ongoing bounded background acquisition (one process, no live trainer changes):
+
+    python curate_data.py --watch --max-downloads 4
+
+The watch sleeps at least 30 minutes between iterations, caps new books at four
+per iteration, prioritizes reviewed Wealth of Nations, skips completed cache
+entries, and defers failed network/invalid downloads for 24 hours. It stops
+requests for the iteration on non-404 HTTP errors rather than rotating endpoints.
+No rapid retries. It does not expand the finite reviewed catalogue automatically.
+Once all selected books are cached, subsequent iterations reuse the cache and
+same immutable candidate rather than re-downloading or creating duplicate copies.
+
+## Local 60-second health monitoring
+
+    python monitor_lab.py --once
+    python monitor_lab.py
+
+The local-only monitor queries the identifiable PIDs in existing training,
+backup, quality, publisher, and curator locks without controlling those processes.
+It does not load Torch checkpoints, access credentials, contact HF, or change any
+worker. A live PID is only liveness evidence, not proof of process ownership;
+offline/missing/unknown are not reported as verified healthy. It checks checkpoint
+freshness, backup lag and observed quotas, quality poll/evaluation freshness,
+candidate status, snapshot counts, and disk space. It allows generous startup
+and schedule grace periods (45 minutes for backup/curator, 25 minutes evaluation,
+3 minutes checkpoint); publisher remote status is explicitly not checked.
+The exact training step is unavailable from the atomic checkpoint without
+loading it; latest observed evaluated step is clearly labeled separately.
+
+Results are in .lab/health/latest.json, atomically overwritten each check.
+A bounded events.json keeps the latest 200 status-transition observations only,
+not an unbounded every-minute log. No automatic repair or process restart.
+Review stale locks only after independently verifying the corresponding worker
+has stopped. One local monitor at a time; only remove monitor.lock after verifying
+the old monitor is stopped. Tests use synthetic locks, mocked disk and PID
+statuses; only the test process's own PID is queried in the actual OS check.
+
+## Local CPU / RAM / GPU telemetry (one-minute resource probe)
+
+Run separately, without replacing the existing health monitor or trainer:
+
+    python resource_probe.py --once
+    python resource_probe.py
+
+Writes atomic .lab/health/resources.json and maintains its own resources.lock.
+CPU uses aggregate OS counter deltas over one second; RAM uses available physical
+memory (Windows GlobalMemoryStatusEx, Linux /proc/meminfo). NVIDIA utilization and
+VRAM are queried only if nvidia-smi is installed; otherwise Windows reports the
+highest observed GPU engine counter, NOT overall GPU utilization. Missing GPU
+data remains unknown; integrated graphics is not CUDA training capacity.
+External metric commands are bounded by an eight-second timeout. No per-process
+inventory, network access, device settings, or training changes.
+
+Recommendations are advisory: reserve at least 3 GiB available RAM and
+approximately 30% CPU headroom, with two logical processors reserved where
+possible. Low RAM or unknown telemetry means no suggested additional threads;
+never automatically tune or restart live training. A single observation is
+not a sustained-load benchmark; compare several samples before planning new
+finite jobs on an idle device. Stop only the probe if no longer needed.
