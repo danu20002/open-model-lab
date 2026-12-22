@@ -1,0 +1,50 @@
+[
+  {
+    "id": "alice",
+    "kind": "gutenberg",
+    "title": "Lewis Carroll, Alice's Adventures in Wonderland",
+    "url": "https://www.gutenberg.org/cache/epub/11/pg11.txt",
+    "license": "public-domain",
+    "license_url": "https://www.gutenberg.org/ebooks/11"
+  },
+  {
+    "id": "pride",
+    "kind": "gutenberg",
+    "title": "Jane Austen, Pride and Prejudice",
+    "url": "https://www.gutenberg.org/cache/epub/1342/pg1342.txt",
+    "license": "public-domain",
+    "license_url": "https://www.gutenberg.org/ebooks/1342"
+  },
+  {
+    "id": "frankenstein",
+    "kind": "gutenberg",
+    "title": "Mary Shelley, Frankenstein",
+    "url": "https://www.gutenberg.org/cache/epub/84/pg84.txt",
+    "license": "public-domain",
+    "license_url": "https://www.gutenberg.org/ebooks/84"
+  },
+  {
+    "id": "sherlock",
+    "kind": "gutenberg",
+    "title": "Arthur Conan Doyle, The Adventures of Sherlock Holmes",
+    "url": "https://www.gutenberg.org/cache/epub/1661/pg1661.txt",
+    "license": "public-domain",
+    "license_url": "https://www.gutenberg.org/ebooks/1661"
+  },
+  {
+    "id": "faraday",
+    "kind": "gutenberg",
+    "title": "Michael Faraday, The Chemical History of a Candle",
+    "url": "https://www.gutenberg.org/cache/epub/14474/pg14474.txt",
+    "license": "public-domain",
+    "license_url": "https://www.gutenberg.org/ebooks/14474"
+  },
+  {
+    "id": "darwin",
+    "kind": "gutenberg",
+    "title": "Charles Darwin, On the Origin of Species",
+    "url": "https://www.gutenberg.org/cache/epub/1228/pg1228.txt",
+    "license": "public-domain",
+    "license_url": "https://www.gutenberg.org/ebooks/1228"
+  }
+]
