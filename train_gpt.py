@@ -245,6 +245,26 @@ def main():
             print(f"Saved step {step:,}", flush=True)
 
         model.train()
+        # Synchronize CUDA for honest training-only throughput (not eval / checkpoint time).
+        if device == "cuda":
+            torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
+        window_started = time.perf_counter()
+        window_tokens = 0
+
+        def report_metrics():
+            nonlocal window_tokens, window_started
+            if not window_tokens:
+                return
+            if device == "cuda":
+                torch.cuda.synchronize()
+            elapsed = max(time.perf_counter() - window_started, 1e-9)
+            memory = (f" | CUDA peak allocated {torch.cuda.max_memory_allocated()/1024**2:.1f} MiB"
+                      if device == "cuda" else "")
+            print(f"Step {step:,} | {window_tokens / elapsed:,.0f} tokens/sec (training){memory}", flush=True)
+            window_tokens = 0
+            window_started = time.perf_counter()
+
         while step < goal and not stop:
             x, y = batch(train, cfg, args.batch_size, SEED + step, device)
             logits = model(x)
@@ -258,12 +278,20 @@ def main():
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             step += 1
+            window_tokens += x.numel()
             if step % 10 == 0:
+                report_metrics()
                 print(f"Step {step:,} | train loss {loss.item():.4f}", flush=True)
             if step % args.save_every == 0 or time.monotonic() - saved >= 30:
+                report_metrics()
                 save()
                 saved = time.monotonic()
                 print(f"Validation loss: {evaluate(model, val, cfg, args.batch_size, device):.4f}", flush=True)
+                if device == "cuda":
+                    torch.cuda.synchronize()
+                    torch.cuda.reset_peak_memory_stats()
+                window_started = time.perf_counter()
+        report_metrics()
         save()
         print(f"Final validation loss: {evaluate(model, val, cfg, args.batch_size, device):.4f}", flush=True)
     finally:

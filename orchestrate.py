@@ -13,10 +13,32 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent
-ROLES = {"desktop-gpu": {"train-gpu", "test", "prepare"}, "laptop-cpu": {"test", "prepare", "train-smoke"},
-         "oci-coordinator": {"test"}, "cloud-gpu": {"train-gpu", "test", "prepare"}}
-MAX_SECONDS = {"test": 120, "prepare": 900, "train-smoke": 300, "train-gpu": 3600}
+ROLES = {"desktop-gpu": {"train-gpu", "benchmark-5m", "test", "prepare"}, "laptop-cpu": {"test", "prepare", "train-smoke"},
+         "oci-coordinator": {"test"}, "cloud-gpu": {"train-gpu", "benchmark-5m", "test", "prepare"}}
+MAX_SECONDS = {"test": 120, "prepare": 900, "train-smoke": 300, "train-gpu": 3600, "benchmark-5m": 900}
 DB = ROOT / ".lab" / "jobs.sqlite3"
+BENCHMARK_FLAGS = ["--dim", "256", "--layers", "6", "--heads", "8",
+                   "--context", "512", "--batch-size", "2"]
+
+
+def training_job(kind):
+    return kind in {"train-smoke", "train-gpu", "benchmark-5m"}
+
+
+def valid_steps(kind, steps):
+    return type(steps) is int and 1 <= steps <= {
+        "train-smoke": 20, "train-gpu": 1000, "benchmark-5m": 20}.get(kind, 1)
+
+
+def training_command(kind, steps, run):
+    if not training_job(kind) or not valid_steps(kind, steps):
+        raise ValueError("Invalid training job or step limit")
+    cmd = [sys.executable, str(ROOT / "train_gpt.py"), "--run-dir", str(run),
+           "--steps", str(steps), "--device", "cpu" if kind == "train-smoke" else "cuda",
+           "--save-every", "20"]
+    return cmd + (BENCHMARK_FLAGS if kind == "benchmark-5m" else
+                  ["--batch-size", "2" if kind == "train-smoke" else "8"])
+
 
 
 def connect():
@@ -33,10 +55,8 @@ def connect():
 def enqueue(db, kind, role, steps):
     if role not in ROLES or kind not in ROLES[role]:
         raise ValueError("Role does not allow that kind of job")
-    if kind == "train-smoke" and not 1 <= steps <= 20:
-        raise ValueError("CPU smoke jobs: 1-20 steps")
-    if kind == "train-gpu" and not 1 <= steps <= 1000:
-        raise ValueError("GPU jobs: 1-1000 steps")
+    if not valid_steps(kind, steps):
+        raise ValueError("Job step limit exceeded")
     job_id = uuid.uuid4().hex
     db.execute("INSERT INTO jobs (id,kind,role,steps,status,created) VALUES (?,?,?,?,?,?)",
                (job_id, kind, role, steps, "queued", time.time()))
@@ -105,10 +125,8 @@ def work(db, role, worker):
         cmd = [sys.executable, str(ROOT / "test_model.py")]
     elif kind == "prepare":
         cmd = [sys.executable, str(ROOT / "prepare_data.py")]
-    elif kind in ("train-smoke", "train-gpu"):
-        cmd = [sys.executable, str(ROOT / "train_gpt.py"), "--run-dir", str(run),
-               "--steps", str(row["steps"]), "--device", "cpu" if kind == "train-smoke" else "cuda",
-               "--batch-size", "2" if kind == "train-smoke" else "8", "--save-every", "20"]
+    elif training_job(kind):
+        cmd = training_command(kind, row["steps"], run)
     else:
         raise ValueError("Unexpected job kind")
     try:
@@ -131,7 +149,7 @@ def work(db, role, worker):
                     raise
                 if proc.returncode != 0:
                     raise RuntimeError(f"Job subprocess exited {proc.returncode}")
-        if kind.startswith("train"):
+        if training_job(kind):
             result = "Checkpoint sha256: " + save_artifact(run / "latest.pt", job_id, run)
         else:
             result = "Completed; see local log."

@@ -83,3 +83,73 @@ An old running.lock after a crash must not be removed until the process is confi
 
 Runtime data, secrets, .venv, trained weights and credentials must never be committed.
 No cloud deployment, paid resources, or public model releases are configured.
+
+## Private multi-host MVP (requires trusted SSH, not yet deployed)
+
+remote_lab.py adds a pull-based HTTP coordinator with SQLite job storage,
+role-specific bearer authentication, finite leases and fencing. It listens
+**only on 127.0.0.1** and must never be exposed directly. Keep secrets in a private
+shell environment or secure secret manager; each configured role must have a
+different random secret of at least 32 characters. The admin secret stays on
+the coordinator or the operator's trusted device; workers receive only their own
+role secret. Set the appropriate MODELLAB_TOKEN_ADMIN,
+MODELLAB_TOKEN_DESKTOP_GPU, MODELLAB_TOKEN_LAPTOP_CPU, or MODELLAB_TOKEN_CLOUD_GPU
+environment variable without putting actual values in shell history or source.
+
+From the trusted VM after Python and this source are installed:
+
+    python remote_lab.py serve
+
+No Torch needed for the VM coordinator itself. On each trusted worker, open
+an SSH tunnel using its existing approved SSH connection:
+
+    ssh -N -L 8765:127.0.0.1:8765 <trusted-user>@<trusted-vm>
+
+Do not bypass host-key checks. The source can be cloned separately onto the
+worker and a role-specific Python environment installed as above. The coordinator
+operator queues only explicit jobs:
+
+    python remote_lab.py enqueue test --role laptop-cpu
+    python remote_lab.py enqueue train-gpu --role desktop-gpu --steps 1000
+    python remote_lab.py status
+
+On the appropriate worker, with the tunnel and role secret active:
+
+    python remote_lab.py work --role laptop-cpu --worker laptop
+    python remote_lab.py work --role desktop-gpu --worker desktop
+
+Each worker claims one finite job and exits. One global active job at a time
+prevents stale writers from racing a new job; a dead worker blocks further
+claims until the lease expires AND an operator verifies it has stopped and
+explicitly abandons it using:
+
+    python remote_lab.py abandon <job-id> --confirmed-stopped
+
+Training jobs are independent fresh experiments in unique directories.
+Checkpoints are uploaded via the authenticated tunnel with SHA-256 validation,
+a 128 MiB artifact limit, and metadata (step, configuration, dataset fingerprint).
+The coordinator does not deserialize uploaded PyTorch weights; validate loadability
+on the trusted worker and use only trusted artifacts. The matching dataset
+snapshot still needs a separate trusted transfer or reproducible collection.
+This is not a distributed-gradient training cluster, automatic best-model
+promotion system, or a live public service. Copy verified checkpoint + dataset
+snapshot to another stopped run before resuming. Colab/Kaggle execution is finite,
+depends on provider quotas, and requires permitted connectivity; this project
+does not bypass notebook limits. No additional paid infrastructure is enabled.
+
+### First desktop GPU benchmark (~5M parameters)
+
+Queue a bounded benchmark on a trusted CUDA worker, not the work laptop:
+
+    python remote_lab.py enqueue benchmark-5m --role desktop-gpu --steps 20
+    python remote_lab.py work --role desktop-gpu --worker desktop
+
+For a single host, use the same job with orchestrate.py instead of remote_lab.py.
+Preset: model dimension 256, 6 transformer blocks, 8 heads, 512-token context,
+batch size 2. Maximum 20 optimizer updates and 15-minute worker deadline.
+No implicit CPU fallback. The worker log records training-only byte tokens/sec
+and CUDA peak allocated memory (MiB), excluding evaluation/checkpoint time.
+The benchmark saves its own fresh checkpoint, not an overwrite of your previous
+model. A short benchmark measures performance and feasibility, not model quality.
+The initial CPU test checks parameter count and causality; it does not claim GPU
+throughput or memory has been measured.
